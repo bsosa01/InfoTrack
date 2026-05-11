@@ -1,0 +1,319 @@
+@page "/report/{RunId:int}"
+@inject ISolicitorApiService Api
+@inject NavigationManager Nav
+
+<PageTitle>InfoTrack – Report</PageTitle>
+
+@if (_loading)
+{
+    <div class="d-flex justify-content-center mt-5">
+        <div class="spinner-border text-primary" role="status"></div>
+    </div>
+}
+else if (_run is null)
+{
+    <div class="alert alert-danger">Run not found.</div>
+}
+else
+{
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+        <div>
+            <h4 class="mb-1">Search Report</h4>
+            <small class="text-muted">
+                Run @_run.RunAt.ToLocalTime().ToString("dd MMM yyyy 'at' HH:mm")
+                — @_run.TotalResults solicitors across @_run.Locations.Count location(s)
+            </small>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm" @onclick="GoHistory">
+                <i class="bi bi-clock-history me-1"></i>History
+            </button>
+            <button class="btn btn-outline-primary btn-sm" @onclick="GoSearch">
+                <i class="bi bi-search me-1"></i>New Search
+            </button>
+        </div>
+    </div>
+
+    @if (_run.ErrorMessage is not null)
+    {
+        <div class="alert alert-warning">@_run.ErrorMessage</div>
+    }
+
+    <!-- Summary tiles -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-sm-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h3 class="text-primary mb-0">@_run.TotalResults</h3>
+                    <small class="text-muted">Total Solicitors</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-sm-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h3 class="text-primary mb-0">@_run.Locations.Count</h3>
+                    <small class="text-muted">Locations Searched</small>
+                </div>
+            </div>
+        </div>
+        @if (_insights is not null)
+        {
+            <div class="col-6 col-sm-3">
+                <div class="card text-center">
+                    <div class="card-body">
+                        <h3 class="text-primary mb-0">@_insights.TopRated.Count</h3>
+                        <small class="text-muted">With Ratings</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-sm-3">
+                <div class="card text-center">
+                    <div class="card-body">
+                        <h3 class="text-success mb-0">@_insights.NewSolicitors.Count</h3>
+                        <small class="text-muted">New Since Last Run</small>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (_insights is not null)
+    {
+        <!-- Results by location bar chart -->
+        <div class="card mb-4">
+            <div class="card-header"><strong>📊 Results by Location</strong></div>
+            <div class="card-body">
+                @{ var maxCount = _insights.ByLocation.Any() ? _insights.ByLocation.Max(l => l.Count) : 1; }
+                @foreach (var loc in _insights.ByLocation)
+                {
+                    var pct = maxCount > 0 ? (loc.Count * 100.0 / maxCount) : 0;
+                    <div class="d-flex align-items-center gap-3 mb-2">
+                        <span style="width:110px;text-align:right;font-size:.85rem;">@loc.Location</span>
+                        <div class="progress flex-grow-1" style="height:20px;">
+                            <div class="progress-bar" style="width:@(pct.ToString("F1"))%"></div>
+                        </div>
+                        <span style="width:100px;font-size:.82rem;" class="text-muted">
+                            @loc.Count
+                            @if (loc.AverageRating.HasValue)
+                            {
+                                <span class="text-warning ms-1">★@loc.AverageRating.Value.ToString("F1")</span>
+                            }
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Top rated -->
+        @if (_insights.TopRated.Any())
+        {
+            <div class="card mb-4">
+                <div class="card-header"><strong>⭐ Top Rated Solicitors</strong></div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-sm align-middle mb-0">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Name</th>
+                                    <th>Location</th>
+                                    <th>Rating</th>
+                                    <th>Reviews</th>
+                                    <th>Contact</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int i = 0; i < _insights.TopRated.Count; i++)
+                                {
+                                    var s = _insights.TopRated[i];
+                                    <tr>
+                                        <td><small class="text-muted">@(i + 1)</small></td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(s.ProfileUrl))
+                                            {
+                                                <a href="@s.ProfileUrl" target="_blank">@s.Name</a>
+                                            }
+                                            else { @s.Name }
+                                        </td>
+                                        <td><span class="badge bg-primary">@s.Location</span></td>
+                                        <td>
+                                            <span class="text-warning">
+                                                @for (int j = 1; j <= 5; j++)
+                                                {
+                                                    if (j <= Math.Floor(s.Rating ?? 0))
+                                                    { <i class="bi bi-star-fill"></i> }
+                                                    else if (j - (s.Rating ?? 0) < 1)
+                                                    { <i class="bi bi-star-half"></i> }
+                                                    else
+                                                    { <i class="bi bi-star"></i> }
+                                                }
+                                            </span>
+                                            <small class="ms-1">@s.Rating?.ToString("F1")</small>
+                                        </td>
+                                        <td><small>@(s.ReviewCount?.ToString("N0") ?? "—")</small></td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(s.Phone))
+                                            {
+                                                <div><small>📞 @s.Phone</small></div>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(s.Email))
+                                            {
+                                                <a href="@s.Email" target="_blank" class="btn btn-outline-secondary btn-sm mt-1">Contact</a>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- New solicitors -->
+        @if (_insights.NewSolicitors.Any())
+        {
+            <div class="card mb-4">
+                <div class="card-header text-success"><strong>🆕 New Solicitors Detected</strong></div>
+                <div class="card-body">
+                    <div class="alert alert-success">
+                        @_insights.NewSolicitors.Count new solicitor(s) appeared since the previous run.
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Location</th>
+                                    <th>First Seen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var n in _insights.NewSolicitors)
+                                {
+                                    <tr>
+                                        <td>@n.Name</td>
+                                        <td><span class="badge bg-primary">@n.Location</span></td>
+                                        <td><small>@n.FirstSeen.ToLocalTime().ToString("dd MMM yyyy")</small></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+
+    <!-- Full solicitor table -->
+    <div class="card">
+        <div class="card-header">
+            <strong>All Solicitors</strong>
+            <span class="badge bg-primary ms-2">@_run.Solicitors.Count</span>
+        </div>
+        <div class="card-body">
+            <div class="d-flex gap-3 mb-3 flex-wrap">
+                <input class="form-control form-control-sm" style="max-width:220px;"
+                       placeholder="Filter by name…"
+                       @bind="_filter" @bind:event="oninput" />
+                <select class="form-select form-select-sm" style="max-width:180px;" @bind="_locFilter">
+                    <option value="">All locations</option>
+                    @foreach (var loc in _run.Solicitors.Select(s => s.Location).Distinct().OrderBy(x => x))
+                    {
+                        <option value="@loc">@loc</option>
+                    }
+                </select>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-striped table-hover table-sm align-middle">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Name</th>
+                            <th>Location</th>
+                            <th>Address</th>
+                            <th>Phone</th>
+                            <th>Contact</th>
+                            <th>Website</th>
+                            <th>Rating</th>
+                            <th>Reviews</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Filtered)
+                        {
+                            <tr>
+                                <td>@s.Name</td>
+                                <td><span class="badge bg-primary">@s.Location</span></td>
+                                <td><small class="text-muted">@(s.Address ?? "—")</small></td>
+                                <td><small>@(s.Phone ?? "—")</small></td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(s.Email))
+                                    {
+                                        <a href="@s.Email" target="_blank" class="btn btn-outline-secondary btn-sm">Contact</a>
+                                    }
+                                    else { <span>—</span> }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(s.Website))
+                                    {
+                                        <a href="@s.Website" target="_blank" class="btn btn-outline-secondary btn-sm">🔗 Visit</a>
+                                    }
+                                    else { <span>—</span> }
+                                </td>
+                                <td>
+                                    @if (s.Rating.HasValue)
+                                    {
+                                        <span class="text-warning">
+                                            @for (int i = 1; i <= 5; i++)
+                                            {
+                                                if (i <= Math.Floor(s.Rating.Value))
+                                                { <i class="bi bi-star-fill"></i> }
+                                                else if (i - s.Rating.Value < 1)
+                                                { <i class="bi bi-star-half"></i> }
+                                                else
+                                                { <i class="bi bi-star"></i> }
+                                            }
+                                        </span>
+                                    }
+                                    else { <span>—</span> }
+                                </td>
+                                <td><small>@(s.ReviewCount?.ToString("N0") ?? "—")</small></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <small class="text-muted">Showing @Filtered.Count() of @_run.Solicitors.Count</small>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int RunId { get; set; }
+
+    private SearchRunDetailDto? _run;
+    private InsightDto? _insights;
+    private bool _loading = true;
+    private string _filter = "";
+    private string _locFilter = "";
+
+    private void GoHistory() => Nav.NavigateTo("history");
+    private void GoSearch() => Nav.NavigateTo("/");
+
+    protected override async Task OnInitializedAsync()
+    {
+        _run = await Api.GetRunDetailAsync(RunId);
+        if (_run is not null)
+            _insights = await Api.GetInsightsAsync(RunId);
+        _loading = false;
+    }
+
+    private IEnumerable<SolicitorDto> Filtered =>
+        (_run?.Solicitors ?? Enumerable.Empty<SolicitorDto>())
+        .Where(s => string.IsNullOrWhiteSpace(_filter) ||
+                    s.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase))
+        .Where(s => string.IsNullOrWhiteSpace(_locFilter) || s.Location == _locFilter);
+}

@@ -1,0 +1,231 @@
+@page "/"
+@inject ISolicitorApiService Api
+@inject NavigationManager Nav
+
+<PageTitle>InfoTrack – Search</PageTitle>
+
+<h4 class="mb-4">Solicitor Search</h4>
+
+<!-- Location Manager -->
+<div class="card mb-4">
+    <div class="card-header">
+        <strong>📍 Locations</strong>
+        <span class="badge bg-primary ms-2">@_locations.Count</span>
+    </div>
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            @foreach (var loc in _locations)
+            {
+                <span class="badge bg-primary d-inline-flex align-items-center gap-1" style="font-size:.85rem;">
+                    @loc
+                    <button type="button" class="btn-close btn-close-white ms-1"
+                            style="font-size:.5rem;" @onclick="() => RemoveLocation(loc)"></button>
+                </span>
+            }
+            @if (_locations.Count == 0)
+            {
+                <small class="text-muted">No locations added.</small>
+            }
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <input class="form-control form-control-sm" style="max-width:220px;"
+                   placeholder="e.g. Norwich"
+                   @bind="_newLocation"
+                   @bind:event="oninput"
+                   @onkeydown="OnAddKeyDown" />
+            <button class="btn btn-outline-primary btn-sm" @onclick="AddLocation">+ Add</button>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="ResetDefaults">↺ Defaults</button>
+        </div>
+    </div>
+</div>
+
+<!-- Run Search -->
+<div class="card mb-4">
+    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>Ready to scrape <strong>@_locations.Count</strong> location(s) from solicitors.com</span>
+        <button class="btn btn-primary" @onclick="RunSearch" disabled="@(_loading || _locations.Count == 0)">
+            @if (_loading)
+            {
+                <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                <span>Scraping…</span>
+            }
+            else
+            {
+                <i class="bi bi-search me-1"></i>
+                <span>Run Search</span>
+            }
+        </button>
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
+<!-- Results -->
+@if (_run is not null)
+{
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <strong>Results</strong> — @_run.RunAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")
+                <span class="badge bg-primary ms-2">@_run.TotalResults solicitors</span>
+            </div>
+            <button class="btn btn-outline-primary btn-sm" @onclick="GoToReport">
+                <i class="bi bi-bar-chart me-1"></i>View Report
+            </button>
+        </div>
+        <div class="card-body">
+            @if (_run.Solicitors.Count == 0)
+            {
+                <p class="text-center text-muted py-4">No solicitors found.</p>
+            }
+            else
+            {
+                <div class="d-flex gap-3 mb-3 flex-wrap">
+                    <input class="form-control form-control-sm" style="max-width:220px;"
+                           placeholder="Filter by name…"
+                           @bind="_filterName" @bind:event="oninput" />
+                    <select class="form-select form-select-sm" style="max-width:180px;" @bind="_filterLocation">
+                        <option value="">All locations</option>
+                        @foreach (var loc in _run.Solicitors.Select(s => s.Location).Distinct().OrderBy(x => x))
+                        {
+                            <option value="@loc">@loc</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover table-sm align-middle">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Name</th>
+                                <th>Location</th>
+                                <th>Phone</th>
+                                <th>Contact</th>
+                                <th>Rating</th>
+                                <th>Reviews</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Filtered)
+                            {
+                                <tr>
+                                    <td>
+                                        @if (!string.IsNullOrWhiteSpace(s.ProfileUrl))
+                                        {
+                                            <a href="@s.ProfileUrl" target="_blank">@s.Name</a>
+                                        }
+                                        else { @s.Name }
+                                        @if (!string.IsNullOrWhiteSpace(s.Address))
+                                        {
+                                            <div><small class="text-muted">@s.Address</small></div>
+                                        }
+                                    </td>
+                                    <td><span class="badge bg-primary">@s.Location</span></td>
+                                    <td><small>@(s.Phone ?? "—")</small></td>
+                                    <td>
+                                        @if (!string.IsNullOrWhiteSpace(s.Email))
+                                        {
+                                            <a href="@s.Email" target="_blank" class="btn btn-outline-secondary btn-sm">Contact</a>
+                                        }
+                                        else { <span>—</span> }
+                                    </td>
+                                    <td>
+                                        @if (s.Rating.HasValue)
+                                        {
+                                            <span class="text-warning">
+                                                @for (int i = 1; i <= 5; i++)
+                                                {
+                                                    if (i <= Math.Floor(s.Rating.Value))
+                                                    { <i class="bi bi-star-fill"></i> }
+                                                    else if (i - s.Rating.Value < 1)
+                                                    { <i class="bi bi-star-half"></i> }
+                                                    else
+                                                    { <i class="bi bi-star"></i> }
+                                                }
+                                            </span>
+                                            <small class="ms-1">@s.Rating.Value.ToString("F1")</small>
+                                        }
+                                        else { <span>—</span> }
+                                    </td>
+                                    <td><small>@(s.ReviewCount?.ToString("N0") ?? "—")</small></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <small class="text-muted">Showing @Filtered.Count() of @_run.Solicitors.Count</small>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<string> _locations = new();
+    private string _newLocation = "";
+    private string _filterName = "";
+    private string _filterLocation = "";
+    private bool _loading;
+    private string? _error;
+    private SearchRunDetailDto? _run;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _locations = await Api.GetDefaultLocationsAsync();
+    }
+
+    private void AddLocation()
+    {
+        var trimmed = _newLocation.Trim();
+        if (!string.IsNullOrWhiteSpace(trimmed) &&
+            !_locations.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+            _locations.Add(trimmed);
+        _newLocation = "";
+    }
+
+    private void OnAddKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") AddLocation();
+    }
+
+    private void RemoveLocation(string loc) => _locations.Remove(loc);
+
+    private async Task ResetDefaults()
+    {
+        _locations = await Api.GetDefaultLocationsAsync();
+    }
+
+    private async Task RunSearch()
+    {
+        _loading = true;
+        _error = null;
+        _run = null;
+        try
+        {
+            var runId = await Api.StartSearchAsync(_locations);
+            _run = await Api.GetRunDetailAsync(runId);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Search failed: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void GoToReport()
+    {
+        if (_run is not null)
+            Nav.NavigateTo("report/" + _run.Id);
+    }
+
+    private IEnumerable<SolicitorDto> Filtered =>
+        (_run?.Solicitors ?? Enumerable.Empty<SolicitorDto>())
+        .Where(s => string.IsNullOrWhiteSpace(_filterName) ||
+                    s.Name.Contains(_filterName, StringComparison.OrdinalIgnoreCase))
+        .Where(s => string.IsNullOrWhiteSpace(_filterLocation) || s.Location == _filterLocation);
+}

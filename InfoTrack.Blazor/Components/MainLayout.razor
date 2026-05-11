@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+
+<nav class="navbar navbar-dark bg-primary px-4 mb-4">
+    <a class="navbar-brand fw-bold" href="/">
+        InfoTrack <span class="fw-light opacity-75">Solicitor Finder</span>
+    </a>
+    <div class="d-flex gap-3">
+        <NavLink class="nav-link text-white" href="" Match="NavLinkMatch.All">
+            <i class="bi bi-search me-1"></i>Search
+        </NavLink>
+        <NavLink class="nav-link text-white" href="history">
+            <i class="bi bi-clock-history me-1"></i>History
+        </NavLink>
+    </div>
+</nav>
+
+<div class="container-xl pb-5">
+    @Body
+</div>
